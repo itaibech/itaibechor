@@ -33,7 +33,7 @@ function ItemForm({ draft, onSaved }: { draft: Draft; onSaved: () => void }) {
   return (
     <form className="contact" onSubmit={save} key={draft.id ?? 'new'}>
       <select name="kind" defaultValue={draft.kind}><option value="habit">Habit</option><option value="favorite">Favourite page</option></select>
-      <input name="category" placeholder="Category (news, shopping, social, ai, tools, fun, ref, finance, dev)" defaultValue={draft.category} maxLength={20} />
+      <input name="category" placeholder="Category (weather, news, shopping, social, ai, tools, fun, ref, finance, dev)" defaultValue={draft.category} maxLength={20} />
       <input name="icon" placeholder="Emoji icon" defaultValue={draft.icon} maxLength={8} />
       <input name="title_en" placeholder="Title (EN)" defaultValue={draft.title_en} required maxLength={120} />
       <input name="title_he" placeholder="כותרת (HE)" defaultValue={draft.title_he} dir="rtl" maxLength={120} />
