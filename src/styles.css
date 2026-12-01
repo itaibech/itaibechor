@@ -215,3 +215,14 @@ button.sort:hover, button.sort:focus-visible { color: var(--fg); }
 .group-title { margin: 1.75rem 0 .75rem; font-size: 1.05rem; color: var(--muted); }
 /* Skip rendering work for below-the-fold bio sections until they scroll near. */
 main > section ~ section { content-visibility: auto; contain-intrinsic-size: auto 600px; }
+/* Home station: Weather Underground-style tiles */
+.weather.station { grid-column: 1 / -1; }
+.tiles { flex-basis: 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: .75rem; }
+.tile { display: flex; flex-direction: column; align-items: center; gap: .35rem; padding: .9rem .5rem; border: 1px solid var(--border); border-radius: .75rem; text-align: center; }
+.tile h4 { margin: 0; font-size: .75rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.weather .tile b { font-size: 1.9rem; }
+.tile b small { font-family: var(--body, inherit); font-size: .8rem; color: var(--muted); }
+.ring { width: 44px; height: 44px; border-radius: 50%; background: conic-gradient(var(--rain) var(--p), var(--border) 0); mask: radial-gradient(circle, transparent 58%, #000 60%); }
+.dial { width: 44px; height: 44px; }
+.dial circle { fill: none; stroke: var(--border); stroke-width: 3; stroke-dasharray: 1 2.5; }
+.dial path { fill: var(--fg); }

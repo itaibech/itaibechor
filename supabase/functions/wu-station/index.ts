@@ -17,7 +17,9 @@ async function current(): Promise<unknown> {
   const o = r.ok ? (await r.json()).observations?.[0] : null
   if (!o) return cached[0]?.reading ?? null // WU down: serve stale rather than nothing
   const m = o.metric
-  const reading = { time: o.obsTimeUtc, humidity: o.humidity, temp: m.temp, wind: m.windSpeed, gust: m.windGust, pressure: m.pressure, rain: m.precipTotal }
+  // Feels like, as WU shows it: heat index when warmer, wind chill when colder.
+  const feels = m.heatIndex > m.temp ? m.heatIndex : m.windChill < m.temp ? m.windChill : m.temp
+  const reading = { time: o.obsTimeUtc, humidity: o.humidity, temp: m.temp, feels, dewpt: m.dewpt, wind: m.windSpeed, gust: m.windGust, winddir: o.winddir, pressure: m.pressure, rain: m.precipTotal, rainRate: m.precipRate }
   await fetch(`${db}/station_current`, { method: 'POST', headers: dbHeaders, body: JSON.stringify({ id: 1, reading, fetched_at: new Date().toISOString() }) })
   return reading
 }

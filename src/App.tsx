@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react'
 import { degrees, games, impact, jobs, links, principles, projects, skills, testimonials, ui, type Card, type Game, type Lang, stationPage, stationUrl, dayKind, weatherKind, weatherUrl, type WeatherKind } from './content.ts'
 import { bump, fetchItems, supabase, type Item, type Stats } from './supabase.ts'
 
@@ -204,8 +204,9 @@ interface Forecast {
 }
 
 // Any sensor value can be null while the station's outdoor unit is offline.
-interface Reading { time: string; humidity: number | null; temp: number | null; wind: number | null; gust: number | null; pressure: number | null; rain: number | null }
-const val = (n: number | null, digits = 0): string => (n == null ? '—' : n.toFixed(digits))
+interface Reading { time: string; humidity: number | null; temp: number | null; feels?: number | null; dewpt?: number | null; wind: number | null; gust: number | null; winddir?: number | null; pressure: number | null; rain: number | null; rainRate?: number | null }
+const compass = (deg: number) => ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'][Math.round(deg / 22.5) % 16]
+const val = (n: number | null | undefined, digits = 0): string => (n == null ? '—' : n.toFixed(digits))
 interface WeatherData { forecast: Forecast | null; station: Reading | null }
 
 // Fetched once in App and shared by the nav pill and the weather page. Both hide on failure.
@@ -251,12 +252,21 @@ function WeatherPill({ w }: { w: WeatherData }) {
   )
 }
 
+// Weather Underground-style tiles. ponytail: no trend arrows, WU's current endpoint has no history; add from observations/all/1day if wanted.
 function Station({ d, r }: { d: Dict; r: Reading }) {
+  const [tTemp, tHum, tWind, tRain, tPres] = d.stationTiles
   return (
-    <div className="card weather">
+    <div className="card weather station">
       <h3>📡 {d.stationTitle}</h3>
-      <b>{val(r.temp, 1)}°</b>
-      <p>{d.weatherHumidity} {val(r.humidity)}% · {d.weatherWind} {val(r.wind)} km/h ({d.stationGust} {val(r.gust)}) · {d.stationRain} {val(r.rain, 1)} mm · {d.stationPressure} {val(r.pressure)} hPa</p>
+      <div className="tiles">
+        <div className="tile"><h4>{tTemp}</h4><b>{val(r.temp, 1)}°</b><small>{d.stationFeels} {val(r.feels, 1)}°</small></div>
+        <div className="tile"><h4>{tHum}</h4><span className="ring" style={{ '--p': `${r.humidity ?? 0}%` } as CSSProperties} aria-hidden="true" /><b>{val(r.humidity)}%</b><small>{d.stationDew} {val(r.dewpt, 1)}°</small></div>
+        <div className="tile"><h4>{tWind}</h4>
+          {r.winddir != null && <svg className="dial" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="17" /><path d="M20 12 l-4 -8 h8 z" transform={`rotate(${r.winddir} 20 20)`} /></svg>}
+          <b>{val(r.wind, 1)} <small>km/h</small></b><small>{d.stationGust} {val(r.gust, 1)} · {r.winddir != null ? `${r.winddir}° ${compass(r.winddir)}` : '—'}</small></div>
+        <div className="tile"><h4>{tRain}</h4><b>{val(r.rain, 2)} <small>mm</small></b><small>{val(r.rainRate, 1)} {d.stationRate}</small></div>
+        <div className="tile"><h4>{tPres}</h4><b>{val(r.pressure, 1)} <small>hPa</small></b></div>
+      </div>
       <small>{d.stationAt} {new Date(r.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · <a href={stationPage} target="_blank" rel="noreferrer">Weather Underground</a></small>
     </div>
   )
