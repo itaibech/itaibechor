@@ -10,8 +10,11 @@ const dbHeaders = { apikey: service, Authorization: `Bearer ${service}`, 'Conten
 const wu = (path: string) => fetch(`https://api.weather.com/v2/pws/${path}&stationId=${station}&format=json&units=m&numericPrecision=decimal&apiKey=${Deno.env.get('WU_API_KEY')}`)
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
+// The DB cache is best-effort: a slow or stuck database must not take the live reading down with it.
+const dbFetch = (path: string, init: RequestInit = {}) => fetch(`${db}/${path}`, { ...init, headers: dbHeaders, signal: AbortSignal.timeout(3000) })
+
 async function current(): Promise<unknown> {
-  const cached = await (await fetch(`${db}/station_current?id=eq.1&select=reading,fetched_at`, { headers: dbHeaders })).json()
+  const cached = await dbFetch('station_current?id=eq.1&select=reading,fetched_at').then((r) => (r.ok ? r.json() : []), () => [])
   if (cached[0] && Date.now() - Date.parse(cached[0].fetched_at) < 5 * 60_000) return cached[0].reading
   const r = await wu('observations/current?')
   const o = r.ok ? (await r.json()).observations?.[0] : null
@@ -20,7 +23,7 @@ async function current(): Promise<unknown> {
   // Feels like, as WU shows it: heat index when warmer, wind chill when colder.
   const feels = m.heatIndex > m.temp ? m.heatIndex : m.windChill < m.temp ? m.windChill : m.temp
   const reading = { time: o.obsTimeUtc, humidity: o.humidity, temp: m.temp, feels, dewpt: m.dewpt, wind: m.windSpeed, gust: m.windGust, winddir: o.winddir, pressure: m.pressure, rain: m.precipTotal, rainRate: m.precipRate }
-  await fetch(`${db}/station_current`, { method: 'POST', headers: dbHeaders, body: JSON.stringify({ id: 1, reading, fetched_at: new Date().toISOString() }) })
+  await dbFetch('station_current', { method: 'POST', body: JSON.stringify({ id: 1, reading, fetched_at: new Date().toISOString() }) }).catch(() => {})
   return reading
 }
 
@@ -34,7 +37,7 @@ async function sync(to: string, days: number): Promise<number> {
     if (o) rows.push({ day, raw: o, synced_at: new Date().toISOString() })
     await sleep(2100)
   }
-  if (rows.length) await fetch(`${db}/station_daily`, { method: 'POST', headers: dbHeaders, body: JSON.stringify(rows) })
+  if (rows.length) await fetch(`${db}/station_daily`, { method: 'POST', headers: dbHeaders, body: JSON.stringify(rows) }) // no timeout: the nightly sync may wait
   return rows.length
 }
 

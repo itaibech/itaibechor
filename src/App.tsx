@@ -199,7 +199,7 @@ function Education({ d, lang }: { d: Dict; lang: Lang }) {
 }
 
 interface Forecast {
-  current: { temperature_2m: number; relative_humidity_2m: number; weather_code: number; wind_speed_10m: number }
+  current: { temperature_2m: number; apparent_temperature: number; relative_humidity_2m: number; weather_code: number; wind_speed_10m: number }
   daily: { time: string[]; weather_code: number[]; temperature_2m_max: number[]; temperature_2m_min: number[]; precipitation_probability_max: number[]; precipitation_sum: number[]; cloud_cover_mean: number[] }
 }
 
@@ -207,17 +207,20 @@ interface Forecast {
 interface Reading { time: string; humidity: number | null; temp: number | null; feels?: number | null; dewpt?: number | null; wind: number | null; gust: number | null; winddir?: number | null; pressure: number | null; rain: number | null; rainRate?: number | null }
 const compass = (deg: number) => ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'][Math.round(deg / 22.5) % 16]
 const val = (n: number | null | undefined, digits = 0): string => (n == null ? '—' : n.toFixed(digits))
-interface WeatherData { forecast: Forecast | null; station: Reading | null }
+interface WeatherData { forecast: Forecast | null; station: Reading | null; stationDown: boolean }
 
 // Fetched once in App and shared by the nav pill and the weather page. Both hide on failure.
 function useWeather(): WeatherData {
   const [forecast, setForecast] = useState<Forecast | null>(null)
   const [station, setStation] = useState<Reading | null>(null)
+  const [stationDown, setStationDown] = useState(false)
   useEffect(() => {
     fetch(weatherUrl).then((r) => r.json() as Promise<Forecast>).then(setForecast, () => {})
-    fetch(stationUrl).then((r) => (r.ok ? (r.json() as Promise<Reading>) : null)).then(setStation, () => {})
+    fetch(stationUrl, { signal: AbortSignal.timeout(20_000) })
+      .then((r) => (r.ok ? (r.json() as Promise<Reading>) : Promise.reject(new Error(String(r.status)))))
+      .then(setStation, () => setStationDown(true))
   }, [])
-  return { forecast, station }
+  return { forecast, station, stationDown }
 }
 
 const cloud = 'M7 18h9.5a3.5 3.5 0 0 0 .6-6.95A5 5 0 0 0 7.4 10.6 3.7 3.7 0 0 0 7 18z'
@@ -252,34 +255,48 @@ function WeatherPill({ w }: { w: WeatherData }) {
   )
 }
 
+const wuLink = (d: Dict) => <a className="btn wu-link" href={stationPage} target="_blank" rel="noreferrer">📡 {d.stationOpen} ↗</a>
+
+function StationHead({ d, r }: { d: Dict; r: Reading | null }) {
+  const at = r && new Date(r.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  return (
+    <header className="station-head">
+      <div><h3>📡 {d.stationTitle}</h3><small className="muted">{d.stationMeta}</small></div>
+      {r && <span className="live"><i aria-hidden="true" /> {d.stationLive} · {d.stationAt} {at}</span>}
+    </header>
+  )
+}
+
 // Weather Underground-style tiles. ponytail: no trend arrows, WU's current endpoint has no history; add from observations/all/1day if wanted.
-function Station({ d, r }: { d: Dict; r: Reading }) {
+function Station({ d, r }: { d: Dict; r: Reading | null }) {
+  if (!r) return <div className="card weather station"><StationHead d={d} r={null} /><p className="muted">{d.stationOffline}</p>{wuLink(d)}</div>
   const [tTemp, tHum, tWind, tRain, tPres] = d.stationTiles
   return (
     <div className="card weather station">
-      <h3>📡 {d.stationTitle}</h3>
+      <StationHead d={d} r={r} />
       <div className="tiles">
         <div className="tile"><h4>{tTemp}</h4><b>{val(r.temp, 1)}°</b><small>{d.stationFeels} {val(r.feels, 1)}°</small></div>
         <div className="tile"><h4>{tHum}</h4><span className="ring" style={{ '--p': `${r.humidity ?? 0}%` } as CSSProperties} aria-hidden="true" /><b>{val(r.humidity)}%</b><small>{d.stationDew} {val(r.dewpt, 1)}°</small></div>
         <div className="tile"><h4>{tWind}</h4>
           {r.winddir != null && <svg className="dial" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="17" /><path d="M20 12 l-4 -8 h8 z" transform={`rotate(${r.winddir} 20 20)`} /></svg>}
           <b>{val(r.wind, 1)} <small>km/h</small></b><small>{d.stationGust} {val(r.gust, 1)} · {r.winddir != null ? `${r.winddir}° ${compass(r.winddir)}` : '—'}</small></div>
-        <div className="tile"><h4>{tRain}</h4><b>{val(r.rain, 2)} <small>mm</small></b><small>{val(r.rainRate, 1)} {d.stationRate}</small></div>
+        <div className="tile"><h4>{tRain}</h4><span className="gauge" style={{ '--p': `${Math.min(100, ((r.rain ?? 0) / 50) * 100)}%` } as CSSProperties} aria-hidden="true" /><b>{val(r.rain, 2)} <small>mm</small></b><small>{val(r.rainRate, 1)} {d.stationRate}</small></div>
         <div className="tile"><h4>{tPres}</h4><b>{val(r.pressure, 1)} <small>hPa</small></b></div>
       </div>
-      <small>{d.stationAt} {new Date(r.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · <a href={stationPage} target="_blank" rel="noreferrer">Weather Underground</a></small>
+      {wuLink(d)}
     </div>
   )
 }
 
 function Forecast({ d, f }: { d: Dict; f: Forecast }) {
   const c = f.current
+  const k = weatherKind(c.weather_code)
   return (
-    <div className="card weather">
+    <div className="card weather now">
       <h3>{d.weatherTitle}</h3>
-      <span className="weather-icon"><WeatherIcon k={weatherKind(c.weather_code)} size={48} /></span>
-      <b>{Math.round(c.temperature_2m)}°</b>
-      <p>↑ {Math.round(f.daily.temperature_2m_max[0])}° ↓ {Math.round(f.daily.temperature_2m_min[0])}° · {d.weatherWind} {Math.round(c.wind_speed_10m)} km/h · {d.weatherHumidity} {c.relative_humidity_2m}%</p>
+      <span className="weather-icon"><WeatherIcon k={k} size={56} /></span>
+      <div className="now-main"><b>{Math.round(c.temperature_2m)}°</b><span>{d.kinds[k]}</span></div>
+      <p>↑ {Math.round(f.daily.temperature_2m_max[0])}° ↓ {Math.round(f.daily.temperature_2m_min[0])}° · {d.stationFeels} {Math.round(c.apparent_temperature)}°<br />{d.weatherWind} {Math.round(c.wind_speed_10m)} km/h · {d.weatherHumidity} {c.relative_humidity_2m}%</p>
       <small><a href="https://open-meteo.com/" target="_blank" rel="noreferrer">{d.weatherSource}</a></small>
     </div>
   )
@@ -289,24 +306,30 @@ const monthCols = ['rain', 'rainy_days', 'wettest_day', 'temp_avg', 'temp_high_a
 type Month = Record<(typeof monthCols)[number] | 'pressure_min' | 'pressure_max' | 'days', number | null> & { month: string }
 const monthName = (iso: string, lang: Lang, opts: Intl.DateTimeFormatOptions) => new Date(iso).toLocaleDateString(lang === 'he' ? 'he-IL' : 'en-GB', opts)
 
+// Rows with a low→high range bar on one shared scale, as most weather apps show it.
 function Week({ d, lang, f }: { d: Dict; lang: Lang; f: Forecast }) {
+  const lo = Math.min(...f.daily.temperature_2m_min), span = Math.max(...f.daily.temperature_2m_max) - lo || 1
   return (
     <div className="card">
       <h3>{d.weekTitle}</h3>
-      <ol className="week">{f.daily.time.map((day, i) => (
-        <li key={day}>
-          <small>{monthName(day, lang, { weekday: 'short' })} {monthName(day, lang, { day: 'numeric', month: 'numeric' })}</small>
-          <span><WeatherIcon k={dayKind(f.daily.weather_code[i], f.daily.precipitation_sum[i], f.daily.cloud_cover_mean[i])} size={30} /></span>
-          <b>{Math.round(f.daily.temperature_2m_max[i])}°</b>
-          <small>{Math.round(f.daily.temperature_2m_min[i])}° · 💧{f.daily.precipitation_probability_max[i]}%</small>
-        </li>
-      ))}</ol>
+      <ol className="week">{f.daily.time.map((day, i) => {
+        const k = dayKind(f.daily.weather_code[i], f.daily.precipitation_sum[i], f.daily.cloud_cover_mean[i])
+        const min = f.daily.temperature_2m_min[i], max = f.daily.temperature_2m_max[i]
+        const pop = f.daily.precipitation_probability_max[i]
+        return (
+          <li key={day}>
+            <span className="day">{i === 0 ? d.today : monthName(day, lang, { weekday: 'short' })} <small>{monthName(day, lang, { day: 'numeric', month: 'numeric' })}</small></span>
+            <span className="wx-cell" title={d.kinds[k]}><WeatherIcon k={k} size={26} /><small className="pop">{pop >= 20 ? `💧${pop}%` : ''}</small></span>
+            <span className="lo">{Math.round(min)}°</span>
+            <span className="range" aria-hidden="true"><i style={{ insetInlineStart: `${((min - lo) / span) * 100}%`, width: `${((max - min) / span) * 100}%` }} /></span>
+            <b className="hi">{Math.round(max)}°</b>
+          </li>
+        )
+      })}</ol>
     </div>
   )
 }
 
-// Single-series bar chart in plain CSS: one bar per month, native title tooltip, the largest bar labelled.
-// lo makes it a floating range bar. The table below is its accessible table view.
 function Bars({ title, rows, color }: { title: string; rows: { label: string; tip: string; hi: number; lo?: number }[]; color: string }) {
   // Range bars start just below the coldest month; magnitude bars start at 0.
   const min = rows.some((r) => r.lo !== undefined) ? Math.floor(Math.min(...rows.map((r) => r.lo ?? 0))) - 2 : 0
@@ -402,8 +425,13 @@ function SeasonTemps({ d, lang, months }: { d: Dict; lang: Lang; months: Month[]
 
 function History({ d, lang }: { d: Dict; lang: Lang }) {
   const [months, setMonths] = useState<Month[]>([])
+  const [failed, setFailed] = useState(false)
   const [year, setYear] = useState('')
-  useEffect(() => { void supabase.from('station_monthly').select('*').order('month', { ascending: false }).then((r) => setMonths((r.data ?? []) as Month[])) }, [])
+  useEffect(() => {
+    void supabase.from('station_monthly').select('*').order('month', { ascending: false }).abortSignal(AbortSignal.timeout(20_000))
+      .then((r) => (r.error ? setFailed(true) : setMonths((r.data ?? []) as Month[])), () => setFailed(true))
+  }, [])
+  if (failed) return <p className="muted history">{d.historyDown}</p>
   if (!months.length) return null
   const years = [...new Set(months.map((m) => m.month.slice(0, 4)))]
   const shown = months.filter((m) => m.month.startsWith(year || years[0]))
@@ -433,7 +461,7 @@ function Weather({ d, lang, w }: { d: Dict; lang: Lang; w: WeatherData }) {
       <h2>{d.nav.weather}</h2>
       <div className="weather-cards">
         {w.forecast && <Forecast d={d} f={w.forecast} />}
-        {w.station && <Station d={d} r={w.station} />}
+        {(w.station || w.stationDown) && <Station d={d} r={w.station} />}
       </div>
       {w.forecast && <Week d={d} lang={lang} f={w.forecast} />}
       <History d={d} lang={lang} />

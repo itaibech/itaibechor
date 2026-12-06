@@ -184,10 +184,6 @@ dialog.game iframe { flex: 1; width: 100%; border: 0; background: #fff; }
 .item-icon { display: block; font-size: 2.2rem; margin-bottom: 0.4rem; }
 .host { display: flex; align-items: center; gap: 0.4rem; margin-top: 0.75rem; }
 .host img { border-radius: 3px; }
-.week { display: grid; grid-template-columns: repeat(auto-fit, minmax(68px, 1fr)); gap: 0.5rem; list-style: none; padding: 0; margin: 0; text-align: center; }
-.week li { display: grid; gap: 0.15rem; font-size: 1.4rem; }
-.week small { font-size: 0.75rem; }
-.week b { font-size: 1rem; }
 #weather > .card { margin-top: 1rem; }
 .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1rem; margin-bottom: 1rem; }
 .chart { margin: 0; padding: 1rem; border: 1px solid var(--border); border-radius: 1rem; background: var(--card); }
@@ -211,7 +207,6 @@ button.sort:hover, button.sort:focus-visible { color: var(--fg); }
 .wx { vertical-align: middle; }
 .weather-pill span { display: inline-flex; align-items: center; gap: 0.25rem; }
 .weather-icon { color: var(--accent); display: inline-flex; }
-.week li > span { display: flex; justify-content: center; color: var(--fg); }
 .group-title { margin: 1.75rem 0 .75rem; font-size: 1.05rem; color: var(--muted); }
 /* Skip rendering work for below-the-fold bio sections until they scroll near. */
 main > section ~ section { content-visibility: auto; contain-intrinsic-size: auto 600px; }
@@ -226,3 +221,29 @@ main > section ~ section { content-visibility: auto; contain-intrinsic-size: aut
 .dial { width: 44px; height: 44px; }
 .dial circle { fill: none; stroke: var(--border); stroke-width: 3; stroke-dasharray: 1 2.5; }
 .dial path { fill: var(--fg); }
+/* 12-day forecast: one row per day, low→high bar on a shared scale */
+.week { list-style: none; padding: 0; margin: 0; display: grid; }
+.week li { display: grid; grid-template-columns: 6.5rem 4.5rem 2.5rem 1fr 2.5rem; align-items: center; gap: .75rem; padding: .55rem 0; border-top: 1px solid var(--border); font-variant-numeric: tabular-nums; }
+.week li:first-child { border-top: 0; }
+.week .day { font-weight: 600; }
+.week .day small { font-weight: 400; color: var(--muted); font-size: .75rem; }
+.week .wx-cell { display: flex; align-items: center; gap: .35rem; color: var(--fg); }
+.week .pop { font-size: .75rem; color: var(--rain); }
+.week .lo { color: var(--muted); text-align: end; }
+.week .hi { text-align: start; }
+.range { position: relative; height: 6px; border-radius: 3px; background: var(--border); }
+.range i { position: absolute; inset-block: 0; border-radius: 3px; background: linear-gradient(90deg, var(--rain), var(--heat)); min-width: 6px; }
+:root[dir='rtl'] .range i { background: linear-gradient(270deg, var(--rain), var(--heat)); }
+@media (max-width: 520px) { .week li { grid-template-columns: 4.5rem 3.8rem 2rem 1fr 2rem; gap: .5rem; } }
+
+/* Current conditions */
+.weather.now .now-main { display: grid; line-height: 1.1; }
+.weather.now .now-main span { font-weight: 600; }
+.weather.now p { margin: 0; color: var(--muted); }
+
+/* Station header, live dot and Weather Underground link */
+.station-head { flex-basis: 100%; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem; }
+.live { display: inline-flex; align-items: center; gap: .4rem; font-size: .8rem; color: var(--muted); }
+.live i { width: 8px; height: 8px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 0 3px rgb(34 197 94 / .25); }
+.wu-link { font-size: .85rem; }
+.gauge { width: 18px; height: 40px; border: 2px solid var(--border); border-radius: 6px; background: linear-gradient(to top, var(--rain) var(--p), transparent 0); }
