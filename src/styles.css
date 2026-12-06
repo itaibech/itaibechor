@@ -223,20 +223,21 @@ main > section ~ section { content-visibility: auto; contain-intrinsic-size: aut
 .dial path { fill: var(--fg); }
 /* 12-day forecast: one row per day, low→high bar on a shared scale */
 .week { list-style: none; padding: 0; margin: 0; display: grid; }
-.week li { display: grid; grid-template-columns: 6.5rem 4.5rem 2.5rem 1fr 2.5rem; align-items: center; gap: .75rem; padding: .55rem 0; border-top: 1px solid var(--border); font-variant-numeric: tabular-nums; }
+.week li { display: grid; grid-template-columns: 6.5rem 5.5rem 2.5rem 1fr 2.5rem; align-items: center; gap: .75rem; padding: .55rem 0; border-top: 1px solid var(--border); font-variant-numeric: tabular-nums; }
 .week li:first-child { border-top: 0; }
 .week .day { font-weight: 600; }
 .week .day small { font-weight: 400; color: var(--muted); font-size: .75rem; }
 .week .wx-cell { display: flex; align-items: center; gap: .35rem; color: var(--fg); }
-.week .pop { font-size: .75rem; color: var(--rain); }
+.week .pop { font-size: .75rem; color: var(--rain); white-space: nowrap; }
 .week .lo { color: var(--muted); text-align: end; }
 .week .hi { text-align: start; }
 .range { position: relative; height: 6px; border-radius: 3px; background: var(--border); }
 .range i { position: absolute; inset-block: 0; border-radius: 3px; background: linear-gradient(90deg, var(--rain), var(--heat)); min-width: 6px; }
 :root[dir='rtl'] .range i { background: linear-gradient(270deg, var(--rain), var(--heat)); }
-@media (max-width: 520px) { .week li { grid-template-columns: 4.5rem 3.8rem 2rem 1fr 2rem; gap: .5rem; } }
+@media (max-width: 520px) { .week li { grid-template-columns: 4.5rem 4.8rem 2rem 1fr 2rem; gap: .5rem; } }
 
 /* Current conditions */
+.weather.now { grid-column: 1 / -1; }
 .weather.now .now-main { display: grid; line-height: 1.1; }
 .weather.now .now-main span { font-weight: 600; }
 .weather.now p { margin: 0; color: var(--muted); }
