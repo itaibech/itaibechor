@@ -330,7 +330,11 @@ function Week({ d, lang, f }: { d: Dict; lang: Lang; f: Forecast }) {
   )
 }
 
-function Bars({ title, rows, color }: { title: string; rows: { label: string; tip: string; hi: number; lo?: number }[]; color: string }) {
+const Slot = ({ tip, pick, on, children }: { tip: string; pick?: () => void; on: boolean; children: ReactNode }) =>
+  pick ? <button type="button" className="slot pick" title={tip} aria-label={tip} aria-pressed={on} onClick={pick}>{children}</button> : <div className="slot" title={tip}>{children}</div>
+
+// onPick makes each bar a button (keyed by row.key); picked marks the open one.
+function Bars({ title, rows, color, onPick, picked }: { title: string; rows: { label: string; tip: string; hi: number; lo?: number; key?: string }[]; color: string; onPick?: (key: string) => void; picked?: string }) {
   // Range bars start just below the coldest month; magnitude bars start at 0.
   const min = rows.some((r) => r.lo !== undefined) ? Math.floor(Math.min(...rows.map((r) => r.lo ?? 0))) - 2 : 0
   const range = Math.max(...rows.map((r) => r.hi)) - min || 1
@@ -339,12 +343,12 @@ function Bars({ title, rows, color }: { title: string; rows: { label: string; ti
     <figure className="chart">
       <figcaption>{title}</figcaption>
       <div className="bars">{rows.map((r) => (
-        <div key={r.label} className="slot" title={r.tip}>
+        <Slot key={r.label} tip={r.tip} pick={onPick && r.key ? () => onPick(r.key!) : undefined} on={!!picked && picked === r.key}>
           <div className="bar" style={{ background: color, height: `${((r.hi - (r.lo ?? min)) / range) * 100}%`, marginBottom: `${(((r.lo ?? min) - min) / range) * 100}%` }}>
             {r === top && <span>{r.hi}</span>}
           </div>
           <small>{r.label}</small>
-        </div>
+        </Slot>
       ))}</div>
     </figure>
   )
@@ -354,7 +358,7 @@ function Bars({ title, rows, color }: { title: string; rows: { label: string; ti
 const sortCols = ['month', ...monthCols, 'pressure_max', 'days'] as const
 type SortKey = (typeof sortCols)[number]
 
-function MonthTable({ d, lang, rows }: { d: Dict; lang: Lang; rows: Month[] }) {
+function MonthTable({ d, lang, rows, onPick }: { d: Dict; lang: Lang; rows: Month[]; onPick: (month: string) => void }) {
   const [sort, setSort] = useState<{ key: SortKey; asc: boolean }>({ key: 'month', asc: false })
   const val = (m: Month) => m[sort.key] ?? -Infinity
   const sorted = [...rows].sort((x, y) => (val(x) < val(y) ? -1 : val(x) > val(y) ? 1 : 0) * (sort.asc ? 1 : -1))
@@ -368,7 +372,7 @@ function MonthTable({ d, lang, rows }: { d: Dict; lang: Lang; rows: Month[] }) {
           return <th key={c} aria-sort={on ? (sort.asc ? 'ascending' : 'descending') : undefined}><button className="sort" onClick={() => toggle(key)}>{c} {on ? (sort.asc ? '▲' : '▼') : ''}</button></th>
         })}</tr></thead>
         <tbody>{sorted.map((m) => (
-          <tr key={m.month}><th>{monthName(m.month, lang, { month: 'short', year: 'numeric' })}</th>{monthCols.map((k) => <td key={k}>{m[k] ?? '–'}</td>)}<td>{m.pressure_min ?? '–'}–{m.pressure_max ?? '–'}</td><td>{m.days}</td></tr>
+          <tr key={m.month}><th><button className="sort" onClick={() => onPick(m.month)}>{monthName(m.month, lang, { month: 'short', year: 'numeric' })}</button></th>{monthCols.map((k) => <td key={k}>{m[k] ?? '–'}</td>)}<td>{m.pressure_min ?? '–'}–{m.pressure_max ?? '–'}</td><td>{m.days}</td></tr>
         ))}</tbody>
       </table>
     </div>
@@ -423,10 +427,47 @@ function SeasonTemps({ d, lang, months }: { d: Dict; lang: Lang; months: Month[]
   )
 }
 
+type Day = { day: string; raw: { humidityAvg: number | null; metric: Record<'precipTotal' | 'tempAvg' | 'tempHigh' | 'tempLow' | 'dewptAvg' | 'windspeedAvg' | 'windgustHigh' | 'pressureMin' | 'pressureMax', number | null> } }
+const dayCols = ['precipTotal', 'tempAvg', 'tempHigh', 'tempLow', 'dewptAvg', 'windspeedAvg', 'windgustHigh'] as const
+
+// Daily rows of one month, read straight from station_daily (the raw WU daily summary).
+function DayTable({ d, lang, month, onClose }: { d: Dict; lang: Lang; month: string; onClose: () => void }) {
+  const [days, setDays] = useState<Day[] | null>(null)
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const end = new Date(month); end.setMonth(end.getMonth() + 1)
+    setDays(null)
+    void supabase.from('station_daily').select('day, raw').gte('day', month).lt('day', end.toISOString().slice(0, 10)).order('day').abortSignal(AbortSignal.timeout(20_000))
+      .then((r) => setDays((r.data ?? []) as Day[]), () => setDays([]))
+    ref.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+  }, [month])
+  const wettest = Math.max(0, ...(days ?? []).map((x) => x.raw.metric.precipTotal ?? 0))
+  return (
+    <div className="day-table" ref={ref}>
+      <div className="day-head"><h4>{d.dayTitle} · {monthName(month, lang, { month: 'long', year: 'numeric' })}</h4><button onClick={onClose}>✕ {d.close}</button></div>
+      {days === null ? <p className="muted">…</p> : !days.length ? <p className="muted">{d.historyDown}</p> : (
+        <div className="table-wrap"><table>
+          <thead><tr>{d.dayCols.map((c) => <th key={c}>{c}</th>)}</tr></thead>
+          <tbody>{days.map(({ day, raw: { metric: m, humidityAvg } }) => (
+            <tr key={day} className={wettest > 0 && m.precipTotal === wettest ? 'wettest' : undefined}>
+              <th>{monthName(day, lang, { weekday: 'short', day: 'numeric' })}</th>
+              {dayCols.map((k) => <td key={k}>{m[k] ?? '–'}</td>)}
+              <td>{humidityAvg === null ? '–' : Math.round(humidityAvg)}</td>
+              <td>{m.pressureMin ?? '–'}–{m.pressureMax ?? '–'}</td>
+            </tr>
+          ))}</tbody>
+        </table></div>
+      )}
+    </div>
+  )
+}
+
 function History({ d, lang }: { d: Dict; lang: Lang }) {
   const [months, setMonths] = useState<Month[]>([])
   const [failed, setFailed] = useState(false)
   const [year, setYear] = useState('')
+  const [picked, setPicked] = useState('')
+  const pick = (m: string) => setPicked((p) => (p === m ? '' : m))
   useEffect(() => {
     void supabase.from('station_monthly').select('*').order('month', { ascending: false }).abortSignal(AbortSignal.timeout(20_000))
       .then((r) => (r.error ? setFailed(true) : setMonths((r.data ?? []) as Month[])), () => setFailed(true))
@@ -444,13 +485,15 @@ function History({ d, lang }: { d: Dict; lang: Lang }) {
         <Bars title={d.yearChart} color="var(--rain)" rows={seasonRain(months, d)} />
         <SeasonTemps d={d} lang={lang} months={months} />
       </div>
-      <div className="chips">{years.map((y) => <button key={y} aria-pressed={y === (year || years[0])} onClick={() => setYear(y)}>{y}</button>)}</div>
+      <div className="chips">{years.map((y) => <button key={y} aria-pressed={y === (year || years[0])} onClick={() => { setYear(y); setPicked('') }}>{y}</button>)}</div>
       <p className="muted">🌧️ {shown.reduce((sum, m) => sum + (m.rain ?? 0), 0).toFixed(1)} mm {d.historyTotal}</p>
       <div className="charts">
-        <Bars title={d.rainChart} color="var(--rain)" rows={asc.map((m) => ({ label: label(m), tip: `${label(m)}: ${m.rain ?? 0} mm, ${m.rainy_days} days`, hi: m.rain ?? 0 }))} />
-        <Bars title={d.tempChart} color="var(--heat)" rows={asc.map((m) => ({ label: label(m), tip: `${label(m)}: ${m.temp_low_avg}° → ${m.temp_high_avg}°`, hi: m.temp_high_avg ?? 0, lo: m.temp_low_avg ?? 0 }))} />
+        <Bars title={d.rainChart} color="var(--rain)" onPick={pick} picked={picked} rows={asc.map((m) => ({ key: m.month, label: label(m), tip: `${label(m)}: ${m.rain ?? 0} mm, ${m.rainy_days} days`, hi: m.rain ?? 0 }))} />
+        <Bars title={d.tempChart} color="var(--heat)" onPick={pick} picked={picked} rows={asc.map((m) => ({ key: m.month, label: label(m), tip: `${label(m)}: ${m.temp_low_avg}° → ${m.temp_high_avg}°`, hi: m.temp_high_avg ?? 0, lo: m.temp_low_avg ?? 0 }))} />
       </div>
-      <MonthTable d={d} lang={lang} rows={shown} />
+      <p className="muted hint">{d.dayHint}</p>
+      {picked && <DayTable d={d} lang={lang} month={picked} onClose={() => setPicked('')} />}
+      <MonthTable d={d} lang={lang} rows={shown} onPick={pick} />
     </div>
   )
 }
