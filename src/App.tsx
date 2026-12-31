@@ -463,7 +463,7 @@ function DayTable({ d, lang, month, onClose }: { d: Dict; lang: Lang; month: str
   const days = useMonthDays(month)
   const [sort, setSort] = useState<{ key: DaySortKey; asc: boolean }>({ key: 'day', asc: true })
   const ref = useRef<HTMLDivElement>(null)
-  useEffect(() => ref.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), [month])
+  useEffect(() => { ref.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }) }, [month])
   const wettest = Math.max(0, ...(days ?? []).map((x) => x.raw.metric.precipTotal ?? 0))
   const sorted = [...(days ?? [])].sort((x, y) => (dayVal(x, sort.key) < dayVal(y, sort.key) ? -1 : dayVal(x, sort.key) > dayVal(y, sort.key) ? 1 : 0) * (sort.asc ? 1 : -1))
   const toggle = (key: DaySortKey) => setSort((s) => ({ key, asc: s.key === key ? !s.asc : key === 'day' }))
